@@ -1480,6 +1480,42 @@ async function set_virtual_header() {
 }
 
 
+async function select_changed_records() {
+    let editor = get_active_editor();
+    if (!editor || is_web_ext)
+        return;
+    let doc = editor.document;
+    let [delim, policy, comment_prefix] = get_dialect(doc);
+    if (policy === null)
+        return;
+    if (doc.isDirty || doc.uri.scheme !== 'file')
+        return show_single_line_error('Save the CSV file before comparing it with Git HEAD.');
+    if (doc.lineCount >= 10000)
+        return show_single_line_error('Multicursor record selection works only for files smaller than 10000 lines.');
+    let version = doc.version;
+    let patch;
+    try {
+        let git = await vscode.extensions.getExtension('vscode.git')?.activate();
+        let repository = git?.getAPI(1).getRepository(doc.uri);
+        if (!repository)
+            return show_single_line_error('No Git repository found for the CSV file.');
+        patch = await repository.diffWithHEAD(doc.uri.fsPath);
+    } catch {
+        return show_single_line_error('Unable to compare the CSV file with Git HEAD.');
+    }
+    let {patchCoordinates} = await import(/* webpackIgnore: true */ '@mattbusel/throng-review/coordinates');
+    if (editor !== get_active_editor() || doc.version !== version)
+        return;
+    let [selections, error_msg] = ll_rainbow_utils().generate_changed_record_selections(vscode, doc, delim, policy, comment_prefix, patchCoordinates(patch));
+    if (error_msg)
+        return show_single_line_error(error_msg);
+    if (!selections.length)
+        return vscode.window.showInformationMessage('No CSV records with added or edited lines found.');
+    editor.selections = selections;
+    await vscode.window.showTextDocument(doc);
+}
+
+
 async function column_edit(edit_mode) {
     let active_editor = get_active_editor();
     if (!active_editor)
@@ -2693,7 +2729,7 @@ async function go_to_column(integration_test_options=null) {
 
     if (!column_number_str) {
         return;
-    } 
+    }
 
     const target_column = parseInt(column_number_str) - 1; // Convert to 0-based index
     const current_position = editor.selection.active;
@@ -2766,6 +2802,7 @@ async function activate(context) {
     var set_comment_prefix_cmd = vscode.commands.registerCommand('rainbow-csv.SetCommentPrefix', set_comment_prefix);
     var edit_column_names_cmd = vscode.commands.registerCommand('rainbow-csv.SetVirtualHeader', set_virtual_header);
     var set_join_table_name_cmd = vscode.commands.registerCommand('rainbow-csv.SetJoinTableName', set_join_table_name); // WEB_DISABLED
+    context.subscriptions.push(vscode.commands.registerCommand('rainbow-csv.SelectChangedRecords', select_changed_records));
     var column_edit_before_cmd = vscode.commands.registerCommand('rainbow-csv.ColumnEditBefore', async function() { await column_edit('ce_before'); });
     var column_edit_after_cmd = vscode.commands.registerCommand('rainbow-csv.ColumnEditAfter', async function() { await column_edit('ce_after'); });
     var column_edit_select_cmd = vscode.commands.registerCommand('rainbow-csv.ColumnEditSelect', async function() { await column_edit('ce_select'); });

@@ -1,8 +1,9 @@
 .vscode/**
 .vscode-test/**
 test/**
-node_modules/**
-node_modules
+node_modules/@mattbusel/throng-review/cli.mjs
+node_modules/@mattbusel/throng-review/review.mjs
+node_modules/@mattbusel/throng-review/*.mts
 .gitignore
 jsconfig.json
 .eslintrc.json
