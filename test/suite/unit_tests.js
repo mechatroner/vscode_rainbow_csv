@@ -836,6 +836,13 @@ function test_field_align() {
     column_stats = raw_column_stats_to_typed({max_total_length: 12, max_int_length: 4, max_fractional_length: 6});
     aligned_field = align_field(field, is_first_record, column_stats, /*is_first_in_line=*/false, /*is_last_in_line=*/false);
     assert.deepEqual('     10.1    ', aligned_field);
+
+    // Align numeric float whose fractional part exceeds stale column stats (e.g., after async edit).
+    field = '10.1234';
+    is_first_record = 0;
+    column_stats = raw_column_stats_to_typed({max_total_length: 5, max_int_length: 2, max_fractional_length: 3});
+    aligned_field = align_field(field, is_first_record, column_stats, /*is_first_in_line=*/false, /*is_last_in_line=*/false);
+    assert.deepEqual(' 10.1234', aligned_field);
 }
 
 

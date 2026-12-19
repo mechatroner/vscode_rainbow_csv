@@ -194,7 +194,7 @@ class ColumnStat {
         // Here `cur_fractional_part_length` includes the leading dot too.
         let cur_fractional_part_length = dot_pos == -1 ? 0 : field.length - dot_pos;
         let integer_delta_length = Math.max(this.get_adjusted_int_length() - cur_integer_part_length, 0);
-        let fractional_delta_length = Math.max(this.max_fractional_length - cur_fractional_part_length);
+        let fractional_delta_length = Math.max(this.max_fractional_length - cur_fractional_part_length, 0);
         let trailing_length = is_last_in_line ? 0 : fractional_delta_length;
         return [integer_delta_length + readability_gap, trailing_length];
     }
