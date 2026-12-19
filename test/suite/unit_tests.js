@@ -2474,6 +2474,21 @@ function test_record_comment_merger() {
 }
 
 
+function test_generate_changed_record_selections() {
+    let doc = new VscodeDocumentTestDouble(['a,b', '# comment', 'x,"red', 'blue"', 'y,z', 'p,q']);
+    let rows = [{type: 'context', newLine: 1}, {type: 'added', newLine: 2}, {type: 'added', newLine: 4}, {type: 'removed', newLine: null}, {type: 'added', newLine: 6}];
+    let [selections, error] = rainbow_utils.generate_changed_record_selections(vscode_test_double, doc, ',', 'quoted_rfc', '#', rows);
+    assert.equal(error, null);
+    assert.deepEqual(selections, [
+        new VscodeSelectionTestDouble(new VscodePositionTestDouble(2, 0), new VscodePositionTestDouble(3, 5)),
+        new VscodeSelectionTestDouble(new VscodePositionTestDouble(5, 0), new VscodePositionTestDouble(5, 3)),
+    ]);
+    assert.deepEqual(rainbow_utils.generate_changed_record_selections(vscode_test_double, doc, ',', 'quoted_rfc', '#', [{type: 'removed', newLine: null}]), [[], null]);
+    let malformed = new VscodeDocumentTestDouble(['a,b', 'c,"d']);
+    assert.equal(rainbow_utils.generate_changed_record_selections(vscode_test_double, malformed, ',', 'quoted', '#', rows)[1], 'Unable to select records: quoting error at line 2');
+}
+
+
 function test_generate_column_edit_selections() {
     let [doc_lines, active_doc, delim, policy, comment_prefix, edit_mode, col_num] = [null, null, null, null, null, null, null];
     let [selections, error_msg, warning_msg] = [null, null, null];
@@ -2711,6 +2726,7 @@ function test_all() {
     test_show_lint_status_bar_button();
     test_get_cursor_position_info();
     test_record_comment_merger();
+    test_generate_changed_record_selections();
     test_generate_column_edit_selections();
 }
 

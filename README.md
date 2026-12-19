@@ -68,6 +68,9 @@ The linter checks the following:
 
 To recheck a CSV file, click the "CSVLint" button in the status bar.
 
+#### Select records changed since Git HEAD
+Save a tracked file and run **Rainbow CSV: Select records changed since Git HEAD** from the Command Palette to copy or inspect the changed records together. Each selection spans a whole record, even if the edit is on a continuation line in a multiline field. The command uses desktop VS Code's Git extension and includes staged and unstaged edits. It skips comments and deletion-only changes. Like column edit, this works on files with fewer than 10,000 lines.
+
 #### Working with large files
 To enable Rainbow CSV for very big files (more than 300K lines or 20MB) disable "Editor:Large File Optimizations" option in VS Code settings.
 You can preview huge files by clicking "Preview... " option in VS Code File Explorer context menu.

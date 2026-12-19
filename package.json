@@ -432,6 +432,12 @@
                 "title": "Column edit - After"
             },
             {
+                "command": "rainbow-csv.SelectChangedRecords",
+                "category": "Rainbow CSV",
+                "enablement": "!isWeb && resourceScheme == file && editorLangId =~ /dynamic csv|^[ct]sv/",
+                "title": "Select records changed since Git HEAD"
+            },
+            {
                 "command": "rainbow-csv.ColumnEditSelect",
                 "category": "Rainbow CSV",
                 "title": "Column edit - Selection"
@@ -579,6 +585,9 @@
         "test-in-browser": "vscode-test-web --version stable --browser=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test/suite/index.js test",
         "test": "node ./test/runTest.js",
         "unit-test-only": "node ./test/suite/run_unit_tests.js"
+    },
+    "dependencies": {
+        "@mattbusel/throng-review": "git+https://github.com/Mattbusel/throng.git#fd6da3d9f99a845a6fd16a3b29255f2c13b6d314"
     },
     "devDependencies": {
         "@types/vscode": "^1.95.0",

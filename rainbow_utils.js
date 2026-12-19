@@ -1252,6 +1252,43 @@ function show_lint_status_bar_button(vscode, extension_context, file_path, langu
 }
 
 
+function generate_changed_record_selections(vscode, active_doc, delim, policy, comment_prefix, coordinates) {
+    let changed = new Set();
+    for (let row of coordinates) {
+        if (row.type === 'added')
+            changed.add(row.newLine - 1);
+    }
+    if (!changed.size)
+        return [[], null];
+    let [records, , , first_defective_line, , comments] = fast_load_utils.parse_document_records(active_doc, delim, policy, comment_prefix, /*stop_on_warning=*/true, /*max_records_to_parse=*/-1, /*collect_records=*/true, /*preserve_quotes_and_whitespaces=*/true);
+    if (first_defective_line !== null)
+        return [null, 'Unable to select records: quoting error at line ' + (first_defective_line + 1)];
+    let merger = new RecordCommentMerger(records, comments);
+    let selections = [];
+    let lnum = 0;
+    while (merger.has_entries_left()) {
+        let [record] = merger.get_next();
+        if (record === null) {
+            lnum++;
+            continue;
+        }
+        let start = lnum;
+        for (let field of record)
+            lnum += field.split('\n').length - 1;
+        for (let line = start; line <= lnum; line++) {
+            if (changed.has(line)) {
+                let anchor = new vscode.Position(start, 0);
+                let end = new vscode.Position(lnum, active_doc.lineAt(lnum).text.length);
+                selections.push(new vscode.Selection(anchor, end));
+                break;
+            }
+        }
+        lnum++;
+    }
+    return [selections, null];
+}
+
+
 function generate_column_edit_selections(vscode, active_doc, delim, policy, comment_prefix, edit_mode, col_num) {
     let [records, _num_records_parsed, _fields_info, first_defective_line, _first_trailing_space_line, comments] = fast_load_utils.parse_document_records(active_doc, delim, policy, comment_prefix, /*stop_on_warning=*/true, /*max_records_to_parse=*/-1, /*collect_records=*/true, /*preserve_quotes_and_whitespaces=*/true);
     if (first_defective_line !== null) {
@@ -1332,6 +1369,7 @@ module.exports.show_lint_status_bar_button = show_lint_status_bar_button;
 module.exports.get_cursor_position_if_unambiguous = get_cursor_position_if_unambiguous;
 module.exports.RecordCommentMerger = RecordCommentMerger;
 module.exports.ColumnStat = ColumnStat;
+module.exports.generate_changed_record_selections = generate_changed_record_selections;
 module.exports.generate_column_edit_selections = generate_column_edit_selections;
 module.exports.generate_inlay_hints = generate_inlay_hints;
 module.exports.extend_range_by_margin = extend_range_by_margin;

@@ -29,4 +29,7 @@ export default [{
         "no-trailing-spaces": "error",
         "valid-typeof": "warn",
     },
+}, {
+    files: ["extension.js"],
+    languageOptions: {ecmaVersion: 2020}, // Dynamic import of the desktop-only patch parser.
 }];
