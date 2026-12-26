@@ -1660,6 +1660,7 @@ async function handle_dialect_selection_message(origin_doc, dialect_webview_pane
         let init_msg = {'msg_type': 'dialect_handshake', 'selected_separator': selected_separator};
         if (integration_test_options && integration_test_options.integration_test) {
             init_msg['integration_test'] = true;
+            init_msg['integration_test_delay'] = integration_test_options.hasOwnProperty('integration_test_delay') ? integration_test_options.integration_test_delay : 1500;
         }
         await dialect_webview_panel.webview.postMessage(init_msg);
     }
@@ -1720,7 +1721,7 @@ async function handle_rbql_client_message(webview, message, integration_test_opt
             init_msg['integration_test_language'] = integration_test_options.rbql_backend;
             init_msg['integration_test_query'] = integration_test_options.rbql_query;
             init_msg['integration_test_with_headers'] = integration_test_options.with_headers || false;
-            init_msg['integration_test_delay'] = integration_test_options.integration_test_delay || 2000;
+            init_msg['integration_test_delay'] = integration_test_options.hasOwnProperty('integration_test_delay') ? integration_test_options.integration_test_delay : 2000;
         }
         await webview.postMessage(init_msg);
     }
@@ -1886,6 +1887,8 @@ async function edit_rbql(integration_test_options=null) {
         "header_for_ui": header_for_ui
     };
 
+    _unit_test_last_rbql_report = null;
+    _unit_test_last_warnings = null;
     rbql_preview_panel = vscode.window.createWebviewPanel('rbql-console', 'RBQL Console', vscode.ViewColumn.Active, {enableScripts: true});
     if (!client_html_template) {
         client_html_template = await load_resource_file_universal('rbql_client.html');

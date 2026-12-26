@@ -11,7 +11,7 @@
   ```bash
   node ./test/runTest.js --delay-ms=100
   ```
-  (Equivalent environment variable: `RAINBOW_CSV_TEST_DELAY_MS=100`. Functional waits such as RBQL/dialect webview timeouts and `test_huge_file` latency-adjusted sleeps are kept intact.)
+  (Equivalent environment variable: `RAINBOW_CSV_TEST_DELAY_MS=100`. RBQL and dialect webview waits poll for completion and also cap their simulated user delay; `test_huge_file` latency-adjusted sleeps are kept intact.)
 - **Custom VS Code binary:** Set `VSCODE_BIN=/path/to/code`.
 
 ## Project Conventions

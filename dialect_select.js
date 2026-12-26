@@ -56,7 +56,8 @@ async function handle_message(msg_event) {
         document.getElementById("policy_selector").value = policy;
 
         if (message.integration_test) {
-            await sleep(1500);
+            let delay = message.hasOwnProperty('integration_test_delay') ? message.integration_test_delay : 1500;
+            await sleep(delay);
             handle_apply_click();
         }
     }

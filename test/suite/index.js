@@ -15,8 +15,8 @@ const extension = require('../../extension.js');
 
 const is_web_ext = (os.homedir === undefined); // Runs as web extension in browser.
 
-// TODO make RBQL command wait for the result to reduce the timeout.
-const poor_rbql_async_design_workaround_timeout = 6000;
+const rbql_wait_timeout_ms = 15000;
+const dialect_wait_timeout_ms = 10000;
 
 
 function get_visual_delay_ms() {
@@ -35,14 +35,76 @@ function get_visual_delay_ms() {
 const VISUAL_DELAY_OVERRIDE_MS = get_visual_delay_ms();
 
 
+function cap_delay_ms(default_ms) {
+    return VISUAL_DELAY_OVERRIDE_MS === null ? default_ms : Math.min(default_ms, VISUAL_DELAY_OVERRIDE_MS);
+}
+
+
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 
 function visual_sleep(default_ms) {
-    let ms = VISUAL_DELAY_OVERRIDE_MS === null ? default_ms : Math.min(default_ms, VISUAL_DELAY_OVERRIDE_MS);
-    return sleep(ms);
+    return sleep(cap_delay_ms(default_ms));
+}
+
+
+function make_test_task_with_delay(test_task, default_delay_ms) {
+    let result = Object.assign({}, test_task);
+    result.integration_test_delay = cap_delay_ms(default_delay_ms);
+    return result;
+}
+
+
+async function wait_for_rbql_report(timeout_ms=rbql_wait_timeout_ms) {
+    let deadline = Date.now() + timeout_ms;
+    while (Date.now() < deadline) {
+        let report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_report: true});
+        if (report !== null) {
+            return report;
+        }
+        await sleep(50);
+    }
+    assert.fail(`Timed out waiting for RBQL report after ${timeout_ms}ms`);
+}
+
+
+async function run_rbql_and_wait_report(test_task, default_delay_ms=2000) {
+    await vscode.commands.executeCommand('rainbow-csv.RBQL', make_test_task_with_delay(test_task, default_delay_ms));
+    return await wait_for_rbql_report();
+}
+
+
+async function run_rbql_and_wait_result(test_task, original_uri, default_delay_ms=2000, timeout_ms=rbql_wait_timeout_ms) {
+    await vscode.commands.executeCommand('rainbow-csv.RBQL', make_test_task_with_delay(test_task, default_delay_ms));
+    let deadline = Date.now() + timeout_ms;
+    while (Date.now() < deadline) {
+        let report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_report: true});
+        if (report && (report.error_type || report.error_msg)) {
+            assert.fail(`RBQL query failed unexpectedly: ${report.error_type}: ${report.error_msg}`);
+        }
+        let editor = vscode.window.activeTextEditor;
+        let warnings_state = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
+        if (editor && editor.document && editor.document.uri.toString() !== original_uri.toString() && warnings_state && warnings_state.warnings !== null) {
+            return {'doc': editor.document, 'warnings': warnings_state.warnings};
+        }
+        await sleep(50);
+    }
+    assert.fail(`Timed out waiting for RBQL result document after ${timeout_ms}ms`);
+}
+
+
+async function run_dialect_and_wait(active_doc, expected_language_id, dialect_test_task, timeout_ms=dialect_wait_timeout_ms) {
+    await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', make_test_task_with_delay(dialect_test_task, 1500));
+    let deadline = Date.now() + timeout_ms;
+    while (Date.now() < deadline) {
+        if (active_doc.languageId === expected_language_id) {
+            return;
+        }
+        await sleep(50);
+    }
+    assert.equal(active_doc.languageId, expected_language_id);
 }
 
 
@@ -98,10 +160,9 @@ async function test_comment_prefix_js(test_folder_uri) {
     await vscode.commands.executeCommand("undo");
     await visual_sleep(1000);
 
-    let test_task = {rbql_backend: "js", rbql_query: "SELECT a.Country, a.Population", with_headers: true, integration_test_delay: 1500};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    let test_task = {rbql_backend: "js", rbql_query: "SELECT a.Country, a.Population", with_headers: true};
+    let rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri, 1500);
+    active_doc = rbql_result.doc;
     let num_lines_after_query = active_doc.lineCount;
     log_message(`Length after js query: ${num_lines_after_query}`);
     let expected_num_lines = 11; // 10 records + header.
@@ -120,10 +181,9 @@ async function test_comment_prefix_python_rbql(test_folder_uri) {
     await visual_sleep(1000);
     // Don't need to select comment prefix again since we already did it for this file in the previous test.
     // Using Python native expressions to make sure that we are running python query.
-    let test_task = {rbql_backend: "python", rbql_query: "SELECT '[{}]'.format(a.Country), int(a.Population) / 10", with_headers: true, integration_test_delay: 1500};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    let test_task = {rbql_backend: "python", rbql_query: "SELECT '[{}]'.format(a.Country), int(a.Population) / 10", with_headers: true};
+    let rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri, 1500);
+    active_doc = rbql_result.doc;
     let num_lines_after_query = active_doc.lineCount;
     log_message(`Length after python query: ${num_lines_after_query}`);
     assert.equal(12, num_lines_after_query); // Ten records + header + trailing empty line = 12
@@ -144,30 +204,24 @@ async function test_rbql_node(test_folder_uri) {
     editor = await vscode.window.showTextDocument(active_doc);
     await visual_sleep(1000);
     let test_task = {rbql_backend: "python", with_headers: true, rbql_query: "select top 20 a1, math.ceil(float(a.total_score) * 100), a['university_name'], None, 'foo bar' order by a2"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    // Indirectly check reported warnings.
-    let state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
-    assert.equal('["None values in output were replaced by empty strings"]', JSON.stringify(state_report.warnings));
-    active_doc = vscode.window.activeTextEditor.document;
+    let rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    assert.equal('["None values in output were replaced by empty strings"]', JSON.stringify(rbql_result.warnings));
+    active_doc = rbql_result.doc;
     let length_after_query = active_doc.getText().length;
     log_message(`Length after python query: ${length_after_query}`);
     assert(length_after_query == 868 || length_after_query == 847 /* + 20 lines + 1 header line = 868 chars*/); // wc -c gives smaller value. Probably VSCode uses '\r\n' as line ends.
 
     // Test JS query.
     test_task = {rbql_backend: "js", with_headers: false, rbql_query: "select a2 * 10, a3, a3.length where NR > 1 order by a3.length limit 10"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    active_doc = rbql_result.doc;
     length_after_query = active_doc.getText().length;
     log_message(`Length after js query: ${length_after_query}`);
     assert.equal(268, length_after_query);
 
     // Test python3 command not being available (via substitution)
     test_task = {rbql_backend: "python", rbql_query: "select a1, 'foo'", python_cmd: 'badpythoncommand'};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_report: true});
+    let state_report = await run_rbql_and_wait_report(test_task);
     assert.equal('Integration', state_report.error_type);
     assert(state_report.error_msg.includes('Make sure you have python3 installed'));
 
@@ -177,9 +231,7 @@ async function test_rbql_node(test_folder_uri) {
     editor = await vscode.window.showTextDocument(active_doc);
     await visual_sleep(1000);
     test_task = {rbql_backend: "python", rbql_query: "select nonexistent_function(a1)"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_report: true});
+    state_report = await run_rbql_and_wait_report(test_task);
     assert.equal('query execution', state_report.error_type);
     assert.equal("At record 1, Details: name 'nonexistent_function' is not defined", state_report.error_msg);
 
@@ -190,9 +242,8 @@ async function test_rbql_node(test_folder_uri) {
     await visual_sleep(1000);
     assert.equal(active_doc.languageId, 'dynamic csv');
     test_task = {rbql_backend: "js", rbql_query: "select '<<<<<', a3, a2, a1, '>>>>> NR: ' + NR"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    active_doc = rbql_result.doc;
     length_after_query = active_doc.getText().length;
     log_message(`Length after js multiline-record query: ${length_after_query}`);
     assert.equal(639, length_after_query);
@@ -203,11 +254,9 @@ async function test_rbql_node(test_folder_uri) {
     editor = await vscode.window.showTextDocument(active_doc);
     await visual_sleep(1000);
     test_task = {rbql_backend: "python", with_headers: true, rbql_query: "select a.university_name, b.Country, b.Population, b['GDP per capita'] JOIN countries.csv on a.country == b.Country order by int(b.Population) desc"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
-    assert.equal('["The first record in JOIN file countries.csv was also treated as header (and skipped)"]', JSON.stringify(state_report.warnings));
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    assert.equal('["The first record in JOIN file countries.csv was also treated as header (and skipped)"]', JSON.stringify(rbql_result.warnings));
+    active_doc = rbql_result.doc;
     length_after_query = active_doc.getText().length;
     log_message(`Length after join query: ${length_after_query}`);
     // Not sure why it is 11592 and not 11610, when saving the file `wc -c` gives 11610.
@@ -226,11 +275,9 @@ async function test_rbql_node(test_folder_uri) {
     await visual_sleep(1000);
 
     test_task = {rbql_backend: "python", with_headers: true, rbql_query: "UPDATE set a.Region = a.Region.lower()"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
-    assert.equal('[]', JSON.stringify(state_report.warnings));
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    assert.equal('[]', JSON.stringify(rbql_result.warnings));
+    active_doc = rbql_result.doc;
     let filename_after = active_doc.fileName;
     length_after_query = active_doc.getText().length;
     log_message(`Length before update query: ${length_before_query}`);
@@ -263,21 +310,16 @@ async function test_rbql_web(test_folder_uri) {
     editor = await vscode.window.showTextDocument(active_doc);
     await visual_sleep(1000);
     let test_task = {rbql_backend: "js", with_headers: true, rbql_query: "select top 20 a1, Math.ceil(parseFloat(a.total_score) * 100), a['university_name'], null, 'foo bar' order by a2"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-
-    // Indirectly check reported warnings.
-    let state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
-    assert.equal('["null values in output were replaced by empty strings"]', JSON.stringify(state_report.warnings));
-    active_doc = vscode.window.activeTextEditor.document;
+    let rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    assert.equal('["null values in output were replaced by empty strings"]', JSON.stringify(rbql_result.warnings));
+    active_doc = rbql_result.doc;
     let length_after_query = active_doc.getText().length;
     log_message(`Length after first js query: ${length_after_query}`);
     assert.equal(846, length_after_query);
 
     test_task = {rbql_backend: "js", rbql_query: "select a2 * 10, a3, a3.length where NR > 1 order by a3.length limit 10"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    active_doc = rbql_result.doc;
     length_after_query = active_doc.getText().length;
     log_message(`Length after second js query: ${length_after_query}`);
     // 267 instead of 268 because no trailing '\n' at the end of file.
@@ -285,9 +327,7 @@ async function test_rbql_web(test_folder_uri) {
 
     // Test RBQL query error reporting.
     test_task = {rbql_backend: "js", rbql_query: "select nonexistent_function(a1)"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    state_report = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_report: true});
+    let state_report = await run_rbql_and_wait_report(test_task);
     assert.equal('query execution', state_report.error_type);
     assert.equal("At record 1, Details: nonexistent_function is not defined", state_report.error_msg);
 
@@ -299,9 +339,8 @@ async function test_rbql_web(test_folder_uri) {
     await visual_sleep(1000);
 
     test_task = {rbql_backend: "js", rbql_query: "select '<<<<<', a3, a2, a1, '>>>>> NR: ' + NR", enable_rfc_newlines: true};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    active_doc = rbql_result.doc;
     length_after_query = active_doc.getText().length;
     log_message(`Length after js multiline-record query: ${length_after_query}`);
     // 638 instead of 639 because no trailing '\n' at the end of file.
@@ -591,8 +630,7 @@ async function test_dynamic_csv(test_folder_uri) {
     }
     await visual_sleep(1000);
     let dialect_test_task = {'integration_test': true};
-    await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
-    await sleep(4000);
+    await run_dialect_and_wait(active_doc, 'dynamic csv', dialect_test_task);
     log_message(`languageId for small_movies.pipe after RainbowSeparator: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'dynamic csv');
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparatorOff');
@@ -601,8 +639,7 @@ async function test_dynamic_csv(test_folder_uri) {
     assert.equal(active_doc.languageId, 'plaintext');
     await visual_sleep(1000);
 
-    await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
-    await sleep(4000);
+    await run_dialect_and_wait(active_doc, 'dynamic csv', dialect_test_task);
 
     // Scroll around to test.
     await vscode.commands.executeCommand("scrollPageDown");
@@ -627,9 +664,8 @@ async function test_dynamic_csv(test_folder_uri) {
     await visual_sleep(500);
 
     let test_task = {rbql_backend: "js", rbql_query: "select a1, a4 % 100, a5 order by a1 limit 20"};
-    await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
-    await sleep(poor_rbql_async_design_workaround_timeout);
-    active_doc = vscode.window.activeTextEditor.document;
+    let rbql_result = await run_rbql_and_wait_result(test_task, active_doc.uri);
+    active_doc = rbql_result.doc;
     let length_after_query = active_doc.getText().length;
     log_message(`Length after js query: ${length_after_query}`);
     await visual_sleep(1000);
@@ -701,8 +737,7 @@ async function test_manual_enable_disable(test_folder_uri) {
     await vscode.commands.executeCommand("cursorRightSelect");
     await visual_sleep(1000);
     let dialect_test_task = {'integration_test': true};
-    await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
-    await sleep(4000);
+    await run_dialect_and_wait(active_doc, 'dynamic csv', dialect_test_task);
     log_message(`languageId for small_movies.pipe after RainbowSeparator: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'dynamic csv');
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparatorOff');
