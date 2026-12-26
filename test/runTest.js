@@ -60,7 +60,33 @@ function run_unit_tests(extension_development_path) {
 }
 
 
+function parse_cli_args(argv) {
+    let delay_ms = null;
+    for (let i = 0; i < argv.length; i++) {
+        let arg = argv[i];
+        if (arg.startsWith('--delay-ms=')) {
+            delay_ms = arg.slice('--delay-ms='.length);
+        } else if (arg === '--delay-ms' && i + 1 < argv.length) {
+            delay_ms = argv[++i];
+        } else {
+            console.error(`Unknown argument: ${arg}`);
+            console.error('Usage: node ./test/runTest.js [--delay-ms <ms>]');
+            process.exit(1);
+        }
+    }
+    if (delay_ms !== null) {
+        let parsed = Number(delay_ms);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+            console.error(`Invalid --delay-ms value: ${delay_ms}`);
+            process.exit(1);
+        }
+    }
+    return { delay_ms: delay_ms };
+}
+
+
 function main() {
+    let cli_args = parse_cli_args(process.argv.slice(2));
     console.log('starting my rainbow csv tests');
     let extension_development_path = path.resolve(__dirname, '..');
     run_unit_tests(extension_development_path);
@@ -92,6 +118,9 @@ function main() {
 
     let spawn_env = Object.assign({}, process.env);
     delete spawn_env.ELECTRON_RUN_AS_NODE;
+    if (cli_args.delay_ms !== null) {
+        spawn_env.RAINBOW_CSV_TEST_DELAY_MS = cli_args.delay_ms;
+    }
 
     console.log(`Launching VSCode integration tests with: ${vscode_bin}`);
     console.log(`extensionDevelopmentPath: ${extension_development_path}`);

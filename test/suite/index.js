@@ -19,8 +19,30 @@ const is_web_ext = (os.homedir === undefined); // Runs as web extension in brows
 const poor_rbql_async_design_workaround_timeout = 6000;
 
 
+function get_visual_delay_ms() {
+    let env_val = process.env.RAINBOW_CSV_TEST_DELAY_MS;
+    if (env_val === undefined || env_val === '') {
+        return null;
+    }
+    let parsed = Number(env_val);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+        throw new Error(`Invalid RAINBOW_CSV_TEST_DELAY_MS value: ${env_val}`);
+    }
+    return parsed;
+}
+
+
+const VISUAL_DELAY_OVERRIDE_MS = get_visual_delay_ms();
+
+
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+
+function visual_sleep(default_ms) {
+    let ms = VISUAL_DELAY_OVERRIDE_MS === null ? default_ms : Math.min(default_ms, VISUAL_DELAY_OVERRIDE_MS);
+    return sleep(ms);
 }
 
 
@@ -42,7 +64,7 @@ async function test_comment_prefix_js(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'countries_with_comments.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(!lint_report.is_ok); // Lint is failing because we mistakenly treat comment lines as records.
@@ -50,31 +72,31 @@ async function test_comment_prefix_js(test_folder_uri) {
     await SetCursorToTheTopAtStartWorkaround();
     await vscode.commands.executeCommand("cursorRightSelect");
     await vscode.commands.executeCommand("cursorRightSelect");
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand('rainbow-csv.SetCommentPrefix');
-    await sleep(1500);
+    await visual_sleep(1500);
 
     lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(lint_report.is_ok); // Lint is OK because we marked comment lines as comments.
-    await sleep(1000);
+    await visual_sleep(1000);
 
     // Now lets toggle the comment.
     await vscode.commands.executeCommand("cursorTop");
     await vscode.commands.executeCommand("cursorRight");
     await vscode.commands.executeCommand("cursorRight");
-    await sleep(500);
+    await visual_sleep(500);
     await vscode.commands.executeCommand("editor.action.commentLine");
     lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(!lint_report.is_ok); // Lint is failing again because we toggled the first comment line.
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand("editor.action.commentLine");
     lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(lint_report.is_ok); // Lint is OK now because we toggled the first line again back to its comment state.
-    await sleep(1000);
+    await visual_sleep(1000);
     // Undo twice to avoid unsaved changes for RBQL.
     await vscode.commands.executeCommand("undo");
     await vscode.commands.executeCommand("undo");
-    await sleep(1000);
+    await visual_sleep(1000);
 
     let test_task = {rbql_backend: "js", rbql_query: "SELECT a.Country, a.Population", with_headers: true, integration_test_delay: 1500};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
@@ -95,7 +117,7 @@ async function test_comment_prefix_python_rbql(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'countries_with_comments.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     // Don't need to select comment prefix again since we already did it for this file in the previous test.
     // Using Python native expressions to make sure that we are running python query.
     let test_task = {rbql_backend: "python", rbql_query: "SELECT '[{}]'.format(a.Country), int(a.Population) / 10", with_headers: true, integration_test_delay: 1500};
@@ -120,7 +142,7 @@ async function test_rbql_node(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'university_ranking.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     let test_task = {rbql_backend: "python", with_headers: true, rbql_query: "select top 20 a1, math.ceil(float(a.total_score) * 100), a['university_name'], None, 'foo bar' order by a2"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
     await sleep(poor_rbql_async_design_workaround_timeout);
@@ -153,7 +175,7 @@ async function test_rbql_node(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'university_ranking.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     test_task = {rbql_backend: "python", rbql_query: "select nonexistent_function(a1)"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
     await sleep(poor_rbql_async_design_workaround_timeout);
@@ -165,7 +187,7 @@ async function test_rbql_node(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'synthetic_rfc_newline_data.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     assert.equal(active_doc.languageId, 'dynamic csv');
     test_task = {rbql_backend: "js", rbql_query: "select '<<<<<', a3, a2, a1, '>>>>> NR: ' + NR"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
@@ -179,7 +201,7 @@ async function test_rbql_node(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'university_ranking.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     test_task = {rbql_backend: "python", with_headers: true, rbql_query: "select a.university_name, b.Country, b.Population, b['GDP per capita'] JOIN countries.csv on a.country == b.Country order by int(b.Population) desc"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
     await sleep(poor_rbql_async_design_workaround_timeout);
@@ -201,7 +223,7 @@ async function test_rbql_node(test_folder_uri) {
     editor = await vscode.window.showTextDocument(active_doc);
     assert(active_doc.getText().indexOf('oceania') == -1);
     assert(active_doc.getText().indexOf('OCEANIA') > 0);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     test_task = {rbql_backend: "python", with_headers: true, rbql_query: "UPDATE set a.Region = a.Region.lower()"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
@@ -218,9 +240,9 @@ async function test_rbql_node(test_folder_uri) {
     assert(active_doc.getText().indexOf('OCEANIA') == -1);
     assert(active_doc.getText().indexOf('oceania') > 0);
 
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand('rainbow-csv.CopyBack');
-    await sleep(1000);
+    await visual_sleep(1000);
     active_doc = await vscode.workspace.openTextDocument(uri);
     let filename_after_copy_back = active_doc.fileName;
     // Make sure that the name stays the same as the original doc but the content has changed.
@@ -239,7 +261,7 @@ async function test_rbql_web(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'university_ranking.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     let test_task = {rbql_backend: "js", with_headers: true, rbql_query: "select top 20 a1, Math.ceil(parseFloat(a.total_score) * 100), a['university_name'], null, 'foo bar' order by a2"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
     await sleep(poor_rbql_async_design_workaround_timeout);
@@ -274,7 +296,7 @@ async function test_rbql_web(test_folder_uri) {
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'synthetic_rfc_newline_data.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     test_task = {rbql_backend: "js", rbql_query: "select '<<<<<', a3, a2, a1, '>>>>> NR: ' + NR", enable_rfc_newlines: true};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
@@ -294,7 +316,7 @@ async function test_double_width_chars_alignment(test_folder_uri) {
     let length_original = active_doc.getText().length;
     log_message(`Original length: ${length_original}`);
     assert.equal(274, length_original);
-    await sleep(2000);
+    await visual_sleep(2000);
 
     await vscode.commands.executeCommand('rainbow-csv.Align');
     let length_aligned = active_doc.getText().length;
@@ -303,40 +325,40 @@ async function test_double_width_chars_alignment(test_folder_uri) {
     assert(length_aligned > length_original);
     let lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(lint_report.is_ok);
-    await sleep(2000);
+    await visual_sleep(2000);
 
     await vscode.commands.executeCommand('rainbow-csv.Shrink');
     let length_shrinked = active_doc.getText().length;
     log_message(`Shrinked length: ${length_shrinked}`);
     // This is to ensure that after original -> align -> shrink sequence we get back to original doc.
     assert.equal(length_original, length_shrinked);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     // Now do virtual Alignment.
     await vscode.commands.executeCommand('rainbow-csv.VirtualAlign');
-    await sleep(2000);
+    await visual_sleep(2000);
     await vscode.commands.executeCommand('rainbow-csv.VirtualShrink');
-    await sleep(1000);
+    await visual_sleep(1000);
 }
 
 async function test_virtual_alignment(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'virtual_align_test.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1500);
+    await visual_sleep(1500);
     await vscode.commands.executeCommand('rainbow-csv.VirtualAlign');
-    await sleep(5000);
+    await visual_sleep(5000);
     await vscode.commands.executeCommand('rainbow-csv.VirtualShrink');
-    await sleep(5000);
+    await visual_sleep(5000);
 
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'synthetic_rfc_newline_data.csv');
     active_doc = await vscode.workspace.openTextDocument(uri);
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1500);
+    await visual_sleep(1500);
     await vscode.commands.executeCommand('rainbow-csv.VirtualAlign');
-    await sleep(5000);
+    await visual_sleep(5000);
     await vscode.commands.executeCommand('rainbow-csv.VirtualShrink');
-    await sleep(1500);
+    await visual_sleep(1500);
 }
 
 
@@ -344,18 +366,18 @@ async function test_column_tracking(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'column_tracking_test.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(2000);
+    await visual_sleep(2000);
     for (let i = 0; i < 14; i++) {
         await vscode.commands.executeCommand("cursorRight");
     }
-    await sleep(500);
+    await visual_sleep(500);
     await vscode.commands.executeCommand('rainbow-csv.ToggleColumnTracking');
-    await sleep(2000);
+    await visual_sleep(2000);
     for (let i = 0; i < 50; i++) {
         await vscode.commands.executeCommand("cursorDown");
         await sleep(10);
     }
-    await sleep(2000);
+    await visual_sleep(2000);
 }
 
 
@@ -363,14 +385,14 @@ async function test_alternate_row_background(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'alternate_row_background_test.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand('rainbow-csv.ToggleRowBackground');
-    await sleep(2000);
+    await visual_sleep(2000);
     for (let i = 0; i < 50; i++) {
         await vscode.commands.executeCommand("cursorDown");
         await sleep(10);
     }
-    await sleep(6000);
+    await visual_sleep(6000);
 }
 
 
@@ -381,12 +403,12 @@ async function test_align_shrink_lint(test_folder_uri) {
     let length_original = active_doc.getText().length;
     log_message(`Original length: ${length_original}`);
     assert.equal(12538, length_original);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     await vscode.commands.executeCommand('rainbow-csv.VirtualAlign');
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand('rainbow-csv.VirtualShrink');
-    await sleep(1000);
+    await visual_sleep(1000);
 
     await vscode.commands.executeCommand('rainbow-csv.Align');
     let length_aligned = active_doc.getText().length;
@@ -395,25 +417,25 @@ async function test_align_shrink_lint(test_folder_uri) {
     assert(length_aligned > length_original);
     let lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(lint_report.is_ok);
-    await sleep(2000);
+    await visual_sleep(2000);
 
     await vscode.commands.executeCommand('rainbow-csv.Shrink');
     let length_shrinked = active_doc.getText().length;
     log_message(`Shrinked length: ${length_shrinked}`);
     // This is to ensure that after original -> align -> shrink sequence we get back to original doc.
     assert.equal(length_original, length_shrinked);
-    await sleep(500);
+    await visual_sleep(500);
 
     let text_with_comma = 'foobar,';
     await vscode.commands.executeCommand('default:type', { text: text_with_comma });
     lint_report = await vscode.commands.executeCommand('rainbow-csv.CSVLint');
     assert(lint_report.fields_info.size > 1);
-    await sleep(500);
+    await visual_sleep(500);
 
     for (let i = 0; i < text_with_comma.length; i++) {
         await vscode.commands.executeCommand("deleteLeft");
     }
-    await sleep(500);
+    await visual_sleep(500);
 }
 
 
@@ -422,21 +444,21 @@ async function test_go_to_column(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'countries.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     // Move cursor to line 5 (Bangladesh), column 0
     await SetCursorToTheTopAtStartWorkaround();
     for (let i = 0; i < 4; i++) {
         await vscode.commands.executeCommand("cursorDown");
     }
-    await sleep(500);
+    await visual_sleep(500);
 
     // Test navigation to column 3 (Population column, 1-based index)
     let initial_position = editor.selection.active;
     log_message(`Initial cursor position: line ${initial_position.line}, char ${initial_position.character}`);
     
     await vscode.commands.executeCommand('rainbow-csv.GoToColumn', {target_column: 3});
-    await sleep(500);
+    await visual_sleep(500);
     
     let position_after_goto = editor.selection.active;
     log_message(`Position after GoToColumn(3): line ${position_after_goto.line}, char ${position_after_goto.character}`);
@@ -448,7 +470,7 @@ async function test_go_to_column(test_folder_uri) {
     
     // Test navigation to column 1 (first column)
     await vscode.commands.executeCommand('rainbow-csv.GoToColumn', {target_column: 1});
-    await sleep(500);
+    await visual_sleep(500);
     
     let position_after_col1 = editor.selection.active;
     log_message(`Position after GoToColumn(1): line ${position_after_col1.line}, char ${position_after_col1.character}`);
@@ -456,7 +478,7 @@ async function test_go_to_column(test_folder_uri) {
     
     // Test navigation to column 5 (last column - GDP per capita)
     await vscode.commands.executeCommand('rainbow-csv.GoToColumn', {target_column: 5});
-    await sleep(500);
+    await visual_sleep(500);
     
     let position_after_col5 = editor.selection.active;
     log_message(`Position after GoToColumn(5): line ${position_after_col5.line}, char ${position_after_col5.character}`);
@@ -476,18 +498,18 @@ async function test_column_edit(test_folder_uri) {
     for (let i = 0; i < 10; i++) {
         await vscode.commands.executeCommand("cursorRight");
     }
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand("rainbow-csv.ColumnEditAfter");
-    await sleep(1000);
+    await visual_sleep(1000);
     let text_with_comma = 'foobar,';
     await vscode.commands.executeCommand('default:type', { text: text_with_comma });
     let length_after_column_edit = active_doc.getText().length;
     assert.equal(length_original + active_doc.lineCount * text_with_comma.length, length_after_column_edit);
-    await sleep(1000);
+    await visual_sleep(1000);
     for (let i = 0; i < text_with_comma.length; i++) {
         await vscode.commands.executeCommand("deleteLeft");
     }
-    await sleep(1000);
+    await visual_sleep(1000);
     let length_after_delete = active_doc.getText().length;
     // Ensure that after multicursor deletion of the added `text_with_comma` text we get back to the original doc.
     assert.equal(length_original, length_after_delete);
@@ -500,21 +522,21 @@ async function test_no_autodetection(test_folder_uri) {
     log_message(`languageId for lorem_ipsum.txt: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'plaintext');
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     uri = vscode.Uri.joinPath(test_folder_uri, 'suite', 'index.js');
     active_doc = await vscode.workspace.openTextDocument(uri);
     log_message(`languageId for index.js: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'javascript');
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 
     uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'lorem_ipsum');
     active_doc = await vscode.workspace.openTextDocument(uri);
     log_message(`languageId for lorem_ipsum: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'plaintext');
     editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(1000);
+    await visual_sleep(1000);
 }
 
 
@@ -522,10 +544,10 @@ async function test_markdown_copy(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'countries.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(2000);
+    await visual_sleep(2000);
     log_message('Testing Markdown Copy');
     await vscode.commands.executeCommand('rainbow-csv.MarkdownCopy');
-    await sleep(500);
+    await visual_sleep(500);
     let export_text = await vscode.env.clipboard.readText();
     let export_lines = export_text.split('\n');
     assert.equal(export_lines.length, 226 + /*header separator*/1);
@@ -540,10 +562,10 @@ async function test_excel_copy(test_folder_uri) {
     let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'countries.csv');
     let active_doc = await vscode.workspace.openTextDocument(uri);
     let editor = await vscode.window.showTextDocument(active_doc);
-    await sleep(2000);
+    await visual_sleep(2000);
     log_message('Testing Excel Copy');
     await vscode.commands.executeCommand('rainbow-csv.ExcelCopy');
-    await sleep(500);
+    await visual_sleep(500);
     let export_text = await vscode.env.clipboard.readText();
     let export_lines = export_text.split('\n');
     assert.equal(export_lines.length, 226);
@@ -560,49 +582,49 @@ async function test_dynamic_csv(test_folder_uri) {
     assert.equal(active_doc.languageId, 'plaintext');
     let editor = await vscode.window.showTextDocument(active_doc);
     await SetCursorToTheTopAtStartWorkaround();
-    await sleep(1000);
+    await visual_sleep(1000);
     for (let i = 0; i < 6; i++) {
         await vscode.commands.executeCommand("cursorRight");
     }
     for (let i = 0; i < 3; i++) {
         await vscode.commands.executeCommand("cursorRightSelect");
     }
-    await sleep(1000);
+    await visual_sleep(1000);
     let dialect_test_task = {'integration_test': true};
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
     await sleep(4000);
     log_message(`languageId for small_movies.pipe after RainbowSeparator: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'dynamic csv');
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparatorOff');
-    await sleep(2000);
+    await visual_sleep(2000);
     log_message(`languageId for small_movies.pipe after RainbowSeparatorOff: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'plaintext');
-    await sleep(1000);
+    await visual_sleep(1000);
 
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
     await sleep(4000);
 
     // Scroll around to test.
     await vscode.commands.executeCommand("scrollPageDown");
-    await sleep(500);
+    await visual_sleep(500);
     await vscode.commands.executeCommand("scrollPageUp");
-    await sleep(500);
+    await visual_sleep(500);
 
     let length_original = active_doc.getText().length;
     await vscode.commands.executeCommand('rainbow-csv.Align');
     let length_aligned = active_doc.getText().length;
     assert.equal(length_original + 8513, length_aligned); // 8513 was calculated as the difference in file sizes reported by wc -c.
-    await sleep(1000);
+    await visual_sleep(1000);
     await vscode.commands.executeCommand('rainbow-csv.Shrink');
-    await sleep(1000);
+    await visual_sleep(1000);
     let length_shrinked = active_doc.getText().length;
     assert.equal(length_original, length_shrinked);
 
     // Now we need to undo the commands to run RBQL.
     await vscode.commands.executeCommand('undo'); // Undo Shrink.
-    await sleep(500);
+    await visual_sleep(500);
     await vscode.commands.executeCommand('undo'); // Undo Align.
-    await sleep(500);
+    await visual_sleep(500);
 
     let test_task = {rbql_backend: "js", rbql_query: "select a1, a4 % 100, a5 order by a1 limit 20"};
     await vscode.commands.executeCommand('rainbow-csv.RBQL', test_task);
@@ -610,7 +632,7 @@ async function test_dynamic_csv(test_folder_uri) {
     active_doc = vscode.window.activeTextEditor.document;
     let length_after_query = active_doc.getText().length;
     log_message(`Length after js query: ${length_after_query}`);
-    await sleep(1000);
+    await visual_sleep(1000);
     let expected_num_lines = 742;
     if (!is_web_ext) {
         expected_num_lines += 1; // Standard non-web CSV writer adds a newline at the end.
@@ -618,9 +640,9 @@ async function test_dynamic_csv(test_folder_uri) {
     assert.equal(expected_num_lines, length_after_query);
 
     await vscode.commands.executeCommand('rainbow-csv.VirtualAlign');
-    await sleep(2000);
+    await visual_sleep(2000);
     await vscode.commands.executeCommand('rainbow-csv.VirtualShrink');
-    await sleep(1000);
+    await visual_sleep(1000);
 
 }
 
@@ -661,7 +683,7 @@ async function test_autodetection(test_folder_uri) {
     let editor = await vscode.window.showTextDocument(active_doc);
     log_message(`languageId for university_ranking_semicolon.txt: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'csv (semicolon)');
-    await sleep(1000);
+    await visual_sleep(1000);
 }
 
 
@@ -672,22 +694,22 @@ async function test_manual_enable_disable(test_folder_uri) {
     assert.equal(active_doc.languageId, 'plaintext');
     let editor = await vscode.window.showTextDocument(active_doc);
     await SetCursorToTheTopAtStartWorkaround();
-    await sleep(1000);
+    await visual_sleep(1000);
     for (let i = 0; i < 6; i++) {
         await vscode.commands.executeCommand("cursorRight");
     }
     await vscode.commands.executeCommand("cursorRightSelect");
-    await sleep(1000);
+    await visual_sleep(1000);
     let dialect_test_task = {'integration_test': true};
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparator', dialect_test_task);
     await sleep(4000);
     log_message(`languageId for small_movies.pipe after RainbowSeparator: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'dynamic csv');
     await vscode.commands.executeCommand('rainbow-csv.RainbowSeparatorOff');
-    await sleep(2000);
+    await visual_sleep(2000);
     log_message(`languageId for small_movies.pipe after RainbowSeparatorOff: ${active_doc.languageId}`);
     assert.equal(active_doc.languageId, 'plaintext');
-    await sleep(1000);
+    await visual_sleep(1000);
 }
 
 

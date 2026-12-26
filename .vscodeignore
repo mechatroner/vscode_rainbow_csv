@@ -9,3 +9,4 @@ jsconfig.json
 .eslintrc_browser.json
 package-lock.json
 .github/**
+AGENTS.md
