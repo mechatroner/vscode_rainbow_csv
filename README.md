@@ -162,7 +162,7 @@ Screenshot of RBQL Console:
 ### References
 
 #### Related VSCode extensions
-These extensions can work well together with Rainbow CSV and provide additional functionality e.g. export to Excel format:
+* [Rainbow JSON](https://marketplace.visualstudio.com/items?itemName=mechatroner.rainbow-json) - Highlight repeating keys in JSON/JSONL datasets
 * [Data Wrangler & Data Viewer](https://marketplace.visualstudio.com/items?itemName=ms-toolsai.datawrangler)
 * [Excel Viewer](https://marketplace.visualstudio.com/items?itemName=GrapeCity.gc-excelviewer)
 * [Edit CSV](https://marketplace.visualstudio.com/items?itemName=janisdd.vscode-edit-csv)
