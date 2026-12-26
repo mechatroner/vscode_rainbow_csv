@@ -1137,6 +1137,7 @@ async function run() {
         log_message('Error: tests have failed. Exception:');
         log_message(String(e));
         log_message(String(e.stack));
+        throw e;
     }
 }
 

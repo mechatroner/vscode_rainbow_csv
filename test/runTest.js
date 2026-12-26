@@ -1,28 +1,120 @@
-"use strict";
-// This file was generated from runTests.ts file taken from vscode-extension-samples/helloworld-test-sample.
-Object.defineProperty(exports, "__esModule", { value: true });
-const path = require("path");
-const test_electron_1 = require("@vscode/test-electron");
-console.log('starting my rainbow csv tests');
-async function main() {
-    try {
-        // The folder containing the Extension Manifest package.json
-        // Passed to `--extensionDevelopmentPath`
-        const extensionDevelopmentPath = path.resolve(__dirname, '../');
-        const testWorkspace = path.resolve(__dirname);
-        // The path to the extension test runner script
-        // Passed to --extensionTestsPath
-        const extensionTestsPath = path.resolve(__dirname, './suite/index');
-        // Download VS Code, unzip it and run the integration test
-        console.log("extensionDevelopmentPath:" + extensionDevelopmentPath + ", extensionTestsPath:" + extensionTestsPath);
-        //await (0, test_electron_1.runTests)({ extensionDevelopmentPath, extensionTestsPath: extensionTestsPath, launchArgs: [testWorkspace], version: '1.83.1'});
-        await (0, test_electron_1.runTests)({ extensionDevelopmentPath, extensionTestsPath: extensionTestsPath, launchArgs: [testWorkspace]});
+'use strict';
+
+const child_process = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+
+function find_vscode_executable() {
+    if (process.env.VSCODE_BIN) {
+        return process.env.VSCODE_BIN;
     }
-    catch (err) {
-        console.error(err);
-        console.error('Failed to run tests');
+    let candidates = [];
+    if (process.platform === 'darwin') {
+        candidates = [
+            '/Applications/Visual Studio Code.app/Contents/MacOS/Code',
+            '/Applications/Visual Studio Code.app/Contents/MacOS/Electron',
+            '/Applications/Visual Studio Code - Insiders.app/Contents/MacOS/Code - Insiders',
+            '/Applications/Visual Studio Code - Insiders.app/Contents/MacOS/Electron',
+            '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
+        ];
+    } else if (process.platform === 'win32') {
+        let local_app_data = process.env.LOCALAPPDATA || '';
+        let program_files = process.env.ProgramFiles || '';
+        candidates = [
+            path.join(local_app_data, 'Programs', 'Microsoft VS Code', 'Code.exe'),
+            path.join(program_files, 'Microsoft VS Code', 'Code.exe')
+        ];
+    } else {
+        candidates = [
+            '/usr/share/code/code',
+            '/usr/bin/code',
+            '/snap/bin/code'
+        ];
+    }
+    for (let candidate of candidates) {
+        if (candidate && fs.existsSync(candidate)) {
+            return candidate;
+        }
+    }
+    return 'code';
+}
+
+
+function run_unit_tests(extension_development_path) {
+    let unit_tests_path = path.join(extension_development_path, 'test', 'suite', 'run_unit_tests.js');
+    console.log(`Running unit tests: ${unit_tests_path}`);
+    let result = child_process.spawnSync(process.execPath, [unit_tests_path], {
+        cwd: extension_development_path,
+        stdio: 'inherit'
+    });
+    if (result.error) {
+        console.error(`Failed to run unit tests: ${result.error.message}`);
         process.exit(1);
     }
+    if (result.status !== 0) {
+        console.error('Unit tests failed, aborting integration tests.');
+        process.exit(result.status === null ? 1 : result.status);
+    }
 }
+
+
+function main() {
+    console.log('starting my rainbow csv tests');
+    let extension_development_path = path.resolve(__dirname, '..');
+    run_unit_tests(extension_development_path);
+
+    let test_workspace = path.resolve(__dirname, 'test.code-workspace');
+    let extension_tests_path = path.resolve(__dirname, 'suite', 'index');
+
+    let vscode_bin = find_vscode_executable();
+    // On macOS, os.tmpdir() (/var/folders/...) can exceed the 103-char Unix domain socket limit for VSCode's IPC handle.
+    let tmp_base = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+    let temp_root = fs.mkdtempSync(path.join(tmp_base, 'rcsv-test-'));
+    let user_data_dir = path.join(temp_root, 'u');
+    let extensions_dir = path.join(temp_root, 'e');
+    fs.mkdirSync(user_data_dir, { recursive: true });
+    fs.mkdirSync(extensions_dir, { recursive: true });
+
+    let args = [
+        test_workspace,
+        `--extensionDevelopmentPath=${extension_development_path}`,
+        `--extensionTestsPath=${extension_tests_path}`,
+        `--user-data-dir=${user_data_dir}`,
+        `--extensions-dir=${extensions_dir}`,
+        '--disable-extensions',
+        '--disable-gpu-sandbox',
+        '--skip-welcome',
+        '--skip-release-notes',
+        '--disable-workspace-trust'
+    ];
+
+    let spawn_env = Object.assign({}, process.env);
+    delete spawn_env.ELECTRON_RUN_AS_NODE;
+
+    console.log(`Launching VSCode integration tests with: ${vscode_bin}`);
+    console.log(`extensionDevelopmentPath: ${extension_development_path}`);
+    console.log(`extensionTestsPath: ${extension_tests_path}`);
+
+    let exit_code = 1;
+    try {
+        let result = child_process.spawnSync(vscode_bin, args, { stdio: 'inherit', env: spawn_env });
+        if (result.error) {
+            console.error(`Failed to launch VSCode (${vscode_bin}): ${result.error.message}`);
+            console.error('Set VSCODE_BIN=/path/to/code or ensure VS Code is installed.');
+            exit_code = 1;
+        } else {
+            exit_code = result.status === null ? 1 : result.status;
+        }
+    } finally {
+        try {
+            fs.rmSync(temp_root, { recursive: true, force: true });
+        } catch (_e) {
+            // Ignore temp dir cleanup errors.
+        }
+    }
+    process.exit(exit_code);
+}
+
 main();
-//# sourceMappingURL=runTest.js.map

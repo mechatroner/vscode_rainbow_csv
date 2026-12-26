@@ -51,9 +51,8 @@ Run `node ./test/suite/run_unit_tests.js` - OK to do in WSL.
 
 ### Running unit tests for the extension OUTSIDE VSCode:
 #### For standard VSCode:
-1. **IMPORTANT** Make sure you have no open VSCode instances running, all VSCode windows are closed (otherwise will might get some weird caching/webworker errors or other issues)!
-2. run `npm install` (If you have WSL - run in Windows, don't run in WSL).
-3. run `npm run test` in Windows (If you have WSL - run in Windows, don't run in WSL). Make sure that the tests are successful.
+1. Run `node ./test/runTest.js` (or `npm test`) — no `npm install` is required. It runs standalone unit tests (`test/suite/run_unit_tests.js`) first and then launches your locally installed VS Code binary in an isolated temporary profile, so open VS Code windows do not need to be closed.
+2. To use a specific VS Code binary (e.g., VSCodium or VS Code Insiders), set `VSCODE_BIN`: `VSCODE_BIN=/path/to/code node ./test/runTest.js`.
 
 #### For web-based VSCode:
 1. run `npm install` (If you have WSL - run in Windows, don't run in WSL).
