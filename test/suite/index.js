@@ -87,6 +87,10 @@ async function run_rbql_and_wait_result(test_task, original_uri, default_delay_m
         let editor = vscode.window.activeTextEditor;
         let warnings_state = await vscode.commands.executeCommand('rainbow-csv.InternalTest', {check_last_rbql_warnings: true});
         if (editor && editor.document && editor.document.uri.toString() !== original_uri.toString() && warnings_state && warnings_state.warnings !== null) {
+            if (!is_web_ext && editor.document.uri.scheme === 'file') {
+                // If an earlier query wrote to the same output path, VS Code may still hold the cached document until reloaded.
+                await vscode.commands.executeCommand('workbench.action.files.revert');
+            }
             return {'doc': editor.document, 'warnings': warnings_state.warnings};
         }
         await sleep(50);
