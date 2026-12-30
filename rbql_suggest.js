@@ -1,3 +1,4 @@
+/* global module */
 let rbql_suggest = {};
 
 ( function() {
@@ -28,7 +29,6 @@ function js_string_escape_column_name(column_name, quote_char) {
 
 
 function convert_header_to_rbql_variables(header, table_var_prefix) {
-    let max_suggest_len = 100; // Suggest UI could become unresponsive if there are too many suggest options to consider
     let result = [];
     for (let h of header) {
         let column_var_options = {orig_column_name: h, table_var_prefix: table_var_prefix};
@@ -42,8 +42,6 @@ function convert_header_to_rbql_variables(header, table_var_prefix) {
         escaped_column_name = js_string_escape_column_name(h, "'");
         column_var_options.single_q_var = `${table_var_prefix}['${escaped_column_name}']`;
         result.push(column_var_options);
-        if (result.length > max_suggest_len)
-            break;
     }
     return result;
 }
@@ -210,6 +208,21 @@ function get_best_matching_variable(cursor_var_prefix, column_var_options) {
 }
 
 
+function get_relevant_suggestions(cursor_var_prefix, header_vars) {
+    // Keep all columns available for preview and prefix matching, but limit the number of buttons.
+    const max_suggest_len = 100;
+    let result = [];
+    for (let column_var_options of header_vars) {
+        let suggested_var = get_best_matching_variable(cursor_var_prefix, column_var_options);
+        if (suggested_var)
+            result.push(suggested_var);
+        if (result.length >= max_suggest_len)
+            break;
+    }
+    return result;
+}
+
+
 function get_join_table_id(query) {
     let match = query.match(/ join +([^ ]+)(?: *$| +o$| +on)/i);
     if (!match)
@@ -259,14 +272,9 @@ function handle_input_keyup(event) {
             // TODO improve the match - just find last var-looking expression. The problem with this one - it won't match extended suggest like a.arbitrary-var -> a['arbitrary-var']
             let last_var_prefix_match = query_before_cursor.match(/(?:[^_a-zA-Z0-9])([ab](?:\.[_a-zA-Z0-9]*|\[[^\]]*))$/);
             if (last_var_prefix_match) {
-                let relevant_suggest_list = [];
                 let cursor_var_prefix = last_var_prefix_match[1];
                 let query_before_var = query_before_cursor.substr(0, last_var_prefix_match.index + 1);
-                for (let column_var_options of rbql_suggest.autosuggest_header_vars) {
-                    let suggested_var = get_best_matching_variable(cursor_var_prefix, column_var_options);
-                    if (suggested_var)
-                        relevant_suggest_list.push(suggested_var);
-                }
+                let relevant_suggest_list = get_relevant_suggestions(cursor_var_prefix, rbql_suggest.autosuggest_header_vars);
                 if (relevant_suggest_list.length) {
                     show_suggest(suggest_div, query_before_var, relevant_suggest_list, query_after_cursor);
                 }
@@ -282,5 +290,9 @@ rbql_suggest.initialize_suggest = initialize_suggest;
 rbql_suggest.handle_input_keydown = handle_input_keydown;
 rbql_suggest.handle_input_keyup = handle_input_keyup;
 rbql_suggest.convert_header_to_rbql_variables = convert_header_to_rbql_variables;
+
+// Allow the unit tests to exercise the webview logic without a DOM.
+if (typeof module !== 'undefined' && module.exports)
+    module.exports = {convert_header_to_rbql_variables, get_relevant_suggestions};
 
 } )();
