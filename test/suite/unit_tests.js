@@ -1,6 +1,7 @@
 const assert = require('assert');
 const rainbow_utils = require('../../rainbow_utils.js');
 const fast_load_utils = require('../../fast_load_utils.js');
+const rbql_suggest = require('../../rbql_suggest.js');
 
 
 class VscodePositionTestDouble {
@@ -2694,7 +2695,23 @@ function test_generate_column_edit_selections() {
 }
 
 
+function test_wide_rbql_header() {
+    let header = Array.from({length: 101}, (_, i) => 'field_' + i);
+    header.push('last_field', "Item's price");
+    let variables = rbql_suggest.convert_header_to_rbql_variables(header, 'a');
+    assert.equal(variables.length, header.length);
+    assert.equal(variables[101].dot_var, 'a.last_field');
+    assert.equal(variables[102].single_q_var, "a['Item\\'s price']");
+    assert.equal(rbql_suggest.get_relevant_suggestions('a.', variables).length, 100);
+    assert.deepEqual(rbql_suggest.get_relevant_suggestions('a.last', variables), ['a.last_field']);
+    assert.deepEqual(rbql_suggest.get_relevant_suggestions('a.last_field', variables), []);
+    let joined = variables.concat(rbql_suggest.convert_header_to_rbql_variables(header, 'b'));
+    assert.deepEqual(rbql_suggest.get_relevant_suggestions('b.ite', joined), ["b['Item\\'s price']"]);
+}
+
+
 function test_all() {
+    test_wide_rbql_header();
     test_offsets_calculation();
     test_adjusted_length();
     test_reconcile_single();
