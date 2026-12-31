@@ -686,6 +686,34 @@ async function test_dynamic_csv(test_folder_uri) {
 
 }
 
+async function test_preview_from_palette(test_folder_uri) {
+    let uri = vscode.Uri.joinPath(test_folder_uri, 'csv_files', 'books_huge.txt');
+    let source = await vscode.workspace.openTextDocument(uri);
+    // test_huge_file edits the buffer. Preview samples the file on disk.
+    let contents = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
+    for (let [command, mode] of [['SampleHead', 'head'], ['SampleTail', 'tail']]) {
+        await vscode.window.showTextDocument(source);
+        // The Command Palette does not provide the URI passed by the Explorer.
+        await vscode.commands.executeCommand('rainbow-csv.' + command);
+        let deadline = Date.now() + 10000;
+        let preview = null;
+        while (Date.now() < deadline) {
+            let editor = vscode.window.activeTextEditor;
+            if (editor && editor.document.fileName.endsWith('.rb_csv_preview.' + mode + '.books_huge.txt')) {
+                preview = editor.document.getText();
+                break;
+            }
+            await sleep(50);
+        }
+        assert(preview && preview.length < contents.length, 'Expected a partial ' + mode + ' preview');
+        if (mode == 'head')
+            assert(contents.startsWith(preview));
+        else
+            assert(contents.endsWith(preview));
+    }
+}
+
+
 async function test_huge_file(test_folder_uri) {
     // Test huge file close to VSCode syntax highlighting limit (20MB Or 300K lines).
     // Do some basic navigation commands and some basic editing to ensure that performance is OK.
@@ -1170,6 +1198,8 @@ async function run() {
         await test_excel_copy(test_folder_uri);
 
         await test_huge_file(test_folder_uri);
+        if (!is_web_ext)
+            await test_preview_from_palette(test_folder_uri);
 
         await test_dynamic_csv(test_folder_uri);
 
