@@ -2205,14 +2205,22 @@ async function make_preview(uri, preview_mode) {
         show_single_line_error('This command is currently unavailable in web mode.');
         return;
     }
+    if (!uri && vscode.window.activeTextEditor)
+        uri = vscode.window.activeTextEditor.document.uri;
+    if (!uri || uri.scheme != 'file') {
+        vscode.window.showErrorMessage('Select a file on disk to preview');
+        return;
+    }
+
     var file_path = uri.fsPath;
-    if (!file_path || !fs.existsSync(file_path)) {
+    var file_info = file_path && fs.existsSync(file_path) ? fs.statSync(file_path) : null;
+    if (!file_info || !file_info.isFile()) {
         vscode.window.showErrorMessage('Invalid file');
         return;
     }
 
     var size_limit = 1024000; // ~1MB
-    var file_size_in_bytes = fs.statSync(file_path)['size'];
+    var file_size_in_bytes = file_info.size;
     if (file_size_in_bytes <= size_limit) {
         vscode.window.showWarningMessage('Rainbow CSV: The file is not big enough, showing the full file instead. Use this preview for files larger than 1MB');
         let full_orig_doc = await vscode.workspace.openTextDocument(file_path);
