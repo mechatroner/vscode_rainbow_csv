@@ -2000,10 +2000,17 @@ async function try_autodetect_and_set_rainbow_filetype(vscode, config, extension
         return [active_doc, false];
     }
 
-    let comment_prefix_for_autodetection = extension_context.comment_prefix || '#'; // Assume '#' as a comment prefix for autodetection purposes only.
+    let has_custom_prefix = extension_context.custom_comment_prefixes.has(file_path);
+    let comment_prefix = has_custom_prefix ? extension_context.custom_comment_prefixes.get(file_path) : extension_context.comment_prefix;
     log_wrapper.log_simple_event('starting standard dialect autodetection...');
     let min_num_lines = get_from_config('autodetection_min_line_count', 10, config);
-    let [rainbow_csv_language_id, delim, policy, first_trailing_space_line, num_records_parsed] = autodetect_dialect(config, active_doc, candidate_separators, comment_prefix_for_autodetection);
+    let [rainbow_csv_language_id, delim, policy, first_trailing_space_line, num_records_parsed] = autodetect_dialect(config, active_doc, candidate_separators, comment_prefix);
+    // Prefer ordinary records such as "#123,Alice" over speculative comments.
+    if (!rainbow_csv_language_id && !has_custom_prefix && !comment_prefix) {
+        [rainbow_csv_language_id, delim, policy, first_trailing_space_line, num_records_parsed] = autodetect_dialect(config, active_doc, candidate_separators, '#');
+        if (rainbow_csv_language_id && (is_default_csv || num_records_parsed >= min_num_lines))
+            extension_context.custom_comment_prefixes.set(file_path, '#');
+    }
     if (rainbow_csv_language_id && num_records_parsed >= min_num_lines) {
         // Add the file to lint results to avoid re-parsing it with CSV Lint later.
         extension_context.lint_results.set(`${file_path}.${rainbow_csv_language_id}`, {'is_ok': true, 'first_trailing_space_line': first_trailing_space_line});
@@ -2021,7 +2028,6 @@ async function try_autodetect_and_set_rainbow_filetype(vscode, config, extension
         log_wrapper.log_simple_event('abort: content-based autodetection did not detect anything');
         return [active_doc, false];
     }
-    // Comment prefix used here is global/default so we don't store it in custom comment prefix list.
     if (rainbow_csv_language_id == DYNAMIC_CSV) {
         await save_dynamic_info(extension_context, file_path, make_dialect_info(delim, policy));
     }

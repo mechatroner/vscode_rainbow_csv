@@ -867,12 +867,16 @@ function test_autodetect_dialect_frequency_based() {
 
 
 async function test_try_autoenable_rainbow_csv() {
+    function make_context(comment_prefix='', stoplist=[]) {
+        return {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(stoplist), custom_comment_prefixes: new Map(), comment_prefix};
+    }
+
     let [config, extension_context, doc_lines, active_doc] = [null, null, null, null];
 
     // Simple test. `other_fake.txt` in stop list doesn't prevent autodetection. Trailing space is not detected because the config option is set to 'false'.
     doc_lines = ['a|b', 'c|d  ', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(['other_fake.txt'])};
+    extension_context = make_context('', ['other_fake.txt']);
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv (pipe)', active_doc.languageId);
@@ -883,7 +887,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Simple test. No autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f', 'g,h'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -894,7 +898,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test that the autodetection doesn't happen if enable_separator_autodetection is false.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', false], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -905,7 +909,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test `TAB` to -> '\t' conversion.
     doc_lines = ['a\tb', 'c\td', 'e\tf'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', false], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -916,7 +920,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test stoplist.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(['fake.txt']), comment_prefix: '#'};
+    extension_context = make_context('#', ['fake.txt']);
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -927,7 +931,7 @@ async function test_try_autoenable_rainbow_csv() {
     // No filename - no autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, '', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -938,7 +942,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Emulating a virtual .git file - no autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.git', 'plaintext', 'git');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -949,7 +953,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Non-plaintext language id - no autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'foobar');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('foobar', active_doc.languageId);
@@ -960,7 +964,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Non-plaintext language id but filename has .csv extension - autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.csv', 'csv');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv (pipe)', active_doc.languageId);
@@ -972,7 +976,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test quoted_rfc policy autodetection for `,` and `;` separators.
     doc_lines = ['a,b', 'c,"d', 'a""sd""f', 'ef"', 'g,h', 'i,j'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('dynamic csv', active_doc.languageId);
@@ -983,7 +987,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test that quoted_rfc policy doesn't extend for other separators e.g. pipe `|`.
     doc_lines = ['a|b', 'c|"d', 'a""sd""f', 'ef"', 'g|h', 'i|j'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -994,7 +998,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test trailing spaces detection.
     doc_lines = ['a|b', 'c  |d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(['other_fake.txt']), comment_prefix: '#'};
+    extension_context = make_context('#', ['other_fake.txt']);
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', true], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv (pipe)', active_doc.languageId);
@@ -1005,7 +1009,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test too few lines for autodetection.
     doc_lines = ['a|b', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '#'};
+    extension_context = make_context('#');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 4]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -1016,18 +1020,32 @@ async function test_try_autoenable_rainbow_csv() {
     // Test autodetection with default comment prefix.
     doc_lines = ['a|b', '#comment', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv (pipe)', active_doc.languageId);
     assert.deepEqual([['fake.txt.csv (pipe)', {is_ok: true, first_trailing_space_line: null}]], Array.from(extension_context.lint_results.entries()));
     assert.deepEqual([], Array.from(extension_context.dynamic_document_dialects.entries()));
     assert.deepEqual([['fake.txt', 'plaintext']], Array.from(extension_context.original_language_ids.entries()));
+    assert.equal('#', extension_context.custom_comment_prefixes.get('fake.txt'));
+
+    // A leading hash can be part of a regular field.
+    active_doc = new unit_tests.VscodeDocumentTestDouble(['id|name', '#123|Alice', '#456|Bob'], 'ids.txt', 'plaintext');
+    await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
+    assert.equal('csv (pipe)', active_doc.languageId);
+    assert(!extension_context.custom_comment_prefixes.has('ids.txt'));
+
+    // Respect an explicit per-file choice to disable comments.
+    extension_context.custom_comment_prefixes.set('manual.txt', '');
+    active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'manual.txt', 'plaintext');
+    await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
+    assert.equal('plaintext', active_doc.languageId);
+    assert.equal('', extension_context.custom_comment_prefixes.get('manual.txt'));
 
     // Test autodetection with custom comment prefix
     doc_lines = ['a|b', '$$comment', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '$$'};
+    extension_context = make_context('$$');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv (pipe)', active_doc.languageId);
@@ -1038,7 +1056,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test no autodetection with default comment prefix.
     doc_lines = ['a|b', '$$comment', 'c|d', 'e|f'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -1049,7 +1067,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test second candidate (TAB) more popular than the first (comma).
     doc_lines = ['a,b\tc\td', 'a,b\tc\td', 'a,b\tc\td', 'a,b\tc\td'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set(), comment_prefix: '$$'};
+    extension_context = make_context('$$');
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', 'TAB']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('tsv', active_doc.languageId);
@@ -1060,7 +1078,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test inconsistent num of fields.
     doc_lines = ['a|b', 'c|d', 'e|f', 'e|f|g'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -1071,7 +1089,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test defective line (quoting error).
     doc_lines = ['a,b', 'c,d', 'e,"fsdf""', 'g,h'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', ';', '\t', '|']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -1082,7 +1100,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test switch to frequency based autodetection.
     doc_lines = ['a,b,c', 'a,b,c', 'a,b,c', 'a,b\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tc'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.csv', 'csv');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', 'TAB']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('tsv', active_doc.languageId);
@@ -1094,19 +1112,20 @@ async function test_try_autoenable_rainbow_csv() {
     // Test that autodetected language matches the original language id.
     doc_lines = ['a,b,c', 'a,b,c', 'a,b ,c', '#comment'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.csv', 'csv');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', 'TAB']], ['csv_lint_detect_trailing_spaces', true], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('csv', active_doc.languageId);
     assert.deepEqual([['fake.csv.csv', {is_ok: true, first_trailing_space_line: 2}]], Array.from(extension_context.lint_results.entries()));
     assert.deepEqual([], Array.from(extension_context.dynamic_document_dialects.entries()));
+    assert.equal('#', extension_context.custom_comment_prefixes.get('fake.csv'));
     // Original language id should not be set since it matches the autodetected language
     assert.deepEqual([], Array.from(extension_context.original_language_ids.entries()));
 
     // Test that autodetection_min_line_count also applies to the record count, not just source lines - do not count comment lines.
     doc_lines = ['Device ids, use with caution!', '#a20', '#a50', '#a30'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', 'TAB']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
@@ -1117,7 +1136,7 @@ async function test_try_autoenable_rainbow_csv() {
     // Test that autodetection_min_line_count also applies to the record count, not just source lines - count multiline record once.
     doc_lines = ['hello,"world', 'asd,fasf', '', 'sadf', 'fasdf"'];
     active_doc = new unit_tests.VscodeDocumentTestDouble(doc_lines, 'fake.txt', 'plaintext');
-    extension_context = {lint_results: new Map(), dynamic_document_dialects: new Map(), original_language_ids: new Map(), autodetection_stoplist: new Set()};
+    extension_context = make_context();
     config = new Map([['enable_separator_autodetection', true], ['autodetect_separators', [',', 'TAB']], ['csv_lint_detect_trailing_spaces', false], ['autodetection_min_line_count', 3]]);
     await extension.try_autodetect_and_set_rainbow_filetype(unit_tests.vscode_test_double, config, extension_context, active_doc);
     assert.equal('plaintext', active_doc.languageId);
