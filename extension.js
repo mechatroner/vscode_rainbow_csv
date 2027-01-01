@@ -37,6 +37,7 @@ const scratch_buf_marker = 'vscode_rbql_scratch';
 const dynamic_csv_highlight_margin = 50; // TODO make configurable
 
 let whitespace_aligned_files = new Set();
+let alignment_edits = new WeakMap();
 
 let alternate_row_background_decoration_type = null;
 let tracked_field_decoration_types = [];
@@ -896,6 +897,31 @@ function config_whitespace_alignment_button(align_shrink_button, is_aligned) {
 }
 
 
+function document_length(doc) {
+    return doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end);
+}
+
+
+function handle_alignment_history(event) {
+    let doc = event.document;
+    let alignment = alignment_edits.get(doc);
+    if (!event.reason || !alignment || event.contentChanges.length != 1)
+        return;
+    let change = event.contentChanges[0];
+    // Align replaces the entire document. Ignore undo and redo of ordinary edits.
+    if (change.rangeOffset != 0 || change.text.length != document_length(doc))
+        return;
+    if (change.rangeLength == alignment.before && change.text.length == alignment.after)
+        whitespace_aligned_files.add(doc.fileName);
+    else if (change.rangeLength == alignment.after && change.text.length == alignment.before)
+        whitespace_aligned_files.delete(doc.fileName);
+    else
+        return;
+    if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc)
+        show_align_shrink_button(doc.fileName);
+}
+
+
 function show_align_shrink_button(file_path) {
     if (!align_shrink_button)
         align_shrink_button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
@@ -1031,6 +1057,8 @@ async function csv_lint_cmd() {
 
 
 async function run_internal_test_cmd(integration_test_options) {
+    if (integration_test_options && integration_test_options.check_alignment_button)
+        return align_shrink_button.text;
     if (integration_test_options && integration_test_options.check_initialization_state) {
         // This mode is to ensure that the most basic operations do not cause rainbow csv to load extra (potentially heavy) code.
         // Vim uses the same approach with its plugin/autoload folder layout design.
@@ -1605,7 +1633,9 @@ async function content_modifying_align_table() {
         let aligned_doc_text = aligned_lines.join('\n');
 
         await report_progress(progress, 'Aligning columns');
+        let before = document_length(active_doc);
         await replace_doc_content(active_editor, active_doc, aligned_doc_text);
+        alignment_edits.set(active_doc, {before, after: document_length(active_doc)});
         whitespace_aligned_files.add(active_doc.fileName);
         show_align_shrink_button(active_doc.fileName);
     });
@@ -2845,6 +2875,7 @@ async function activate(context) {
 
     context.subscriptions.push(doc_open_event);
     context.subscriptions.push(doc_close_event);
+    context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(handle_alignment_history));
     context.subscriptions.push(switch_event);
     context.subscriptions.push(config_change_event);
 
